@@ -48,7 +48,7 @@ object MapSequenceTests {
   def listMapSequence_ = {
     List(1, 2, 3) /* assert: TypelevelMapSequence.mapSequence_
     ^
-    .map(f).sequence_ can be replaced by .traverse_(f) */
+    .map(f).sequence_ can be replaced by .traverseVoid(f) */
       .map(Either.right[Unit, Int])
       .sequence_
   }
@@ -56,7 +56,7 @@ object MapSequenceTests {
   def nelMapSequence_ = {
     NonEmptyList /* assert: TypelevelMapSequence.mapSequence_
     ^
-    .map(f).sequence_ can be replaced by .traverse_(f) */
+    .map(f).sequence_ can be replaced by .traverseVoid(f) */
       .one(1)
       .map(Const.of[String](_))
       .sequence_
@@ -68,18 +68,37 @@ object MapSequenceTests {
   ) = {
     F.pure(1).map(i => G.pure(i)).sequence_ /* assert: TypelevelMapSequence.mapSequence_
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    .map(f).sequence_ can be replaced by .traverse_(f) */
+    .map(f).sequence_ can be replaced by .traverseVoid(f) */
 
     F.sequence_(F.pure(1).map(i => G.pure(i))) /* assert: TypelevelMapSequence.mapSequence_
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    .map(f).sequence_ can be replaced by .traverse_(f) */
+    .map(f).sequence_ can be replaced by .traverseVoid(f) */
 
     F.map(F.pure(1))(i => G.pure(i)).sequence_ /* assert: TypelevelMapSequence.mapSequence_
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    .map(f).sequence_ can be replaced by .traverse_(f) */
+    .map(f).sequence_ can be replaced by .traverseVoid(f) */
 
     F.sequence_(F.map(F.pure(1))(i => G.pure(i))) /* assert: TypelevelMapSequence.mapSequence_
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    .map(f).sequence_ can be replaced by .traverse_(f) */
+    .map(f).sequence_ can be replaced by .traverseVoid(f) */
+  }
+
+  def listMapSequenceVoid = {
+    List(1).map(Option(_)).sequenceVoid /* assert: TypelevelMapSequence.mapSequenceVoid
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    .map(f).sequenceVoid can be replaced by .traverseVoid(f) */
+  }
+
+  def fMapSequenceVoid[F[_], G[_]](implicit
+    F: Traverse[F] with Applicative[F],
+    G: Applicative[G]
+  ) = {
+    F.pure(1).map(i => G.pure(i)).sequenceVoid /* assert: TypelevelMapSequence.mapSequenceVoid
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    .map(f).sequenceVoid can be replaced by .traverseVoid(f) */
+
+    F.sequenceVoid(F.map(F.pure(1))(i => G.pure(i))) /* assert: TypelevelMapSequence.mapSequenceVoid
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    .map(f).sequenceVoid can be replaced by .traverseVoid(f) */
   }
 }

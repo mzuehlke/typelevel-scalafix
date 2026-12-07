@@ -63,6 +63,8 @@ class Void extends SemanticRule("TypelevelVoid") {
   override def description: String =
     "Rewrites Cats calls to the deprecated underscore methods to their `Void` counterparts."
 
+  override def isRewrite: Boolean = true
+
   override def fix(implicit doc: SemanticDocument): Patch =
     doc.tree.collect {
       case methodName: Term.Name

@@ -20,60 +20,59 @@ import scalafix.v1._
 import scala.meta._
 
 class MapSequence extends SemanticRule("TypelevelMapSequence") {
+
+  override def description: String =
+    "Checks for .map(f).sequence and .map(f).sequence_ and .map(f).sequenceVoid and suggests replacing them with .traverse(f) or .traverseVoid(f) respectively."
+
+  override def isLinter: Boolean = true
+
   override def fix(implicit doc: SemanticDocument): Patch = {
     doc.tree.collect {
-      // fa.map(f).sequence
-      case tree @ DotSequence(_, DotMap(_)) =>
-        Patch.lint(MapSequenceDiagnostic(tree))
-      // fa.map(f).sequence_
-      case tree @ DotSequence_(_, DotMap(_)) =>
-        Patch.lint(MapSequence_Diagnostic(tree))
-      // F.sequence(fa.map(f))
-      case tree @ Sequence(_, DotMap(_)) =>
-        Patch.lint(MapSequenceDiagnostic(tree))
-      // F.sequence_(fa.map(f))
-      case tree @ Sequence_(_, DotMap(_)) =>
-        Patch.lint(MapSequence_Diagnostic(tree))
-      // F.map(fa)(f).sequence
-      case tree @ DotSequence(_, Map(_)) =>
-        Patch.lint(MapSequenceDiagnostic(tree))
-      // F.map(fa)(f).sequence_
-      case tree @ DotSequence_(_, Map(_)) =>
-        Patch.lint(MapSequence_Diagnostic(tree))
-      // F.sequence(F.map(fa)(f))
-      case tree @ Sequence(_, Map(_)) =>
-        Patch.lint(MapSequenceDiagnostic(tree))
-      // F.sequence_(F.map(fa)(f))
-      case tree @ Sequence_(_, Map(_)) =>
-        Patch.lint(MapSequence_Diagnostic(tree))
+      case DotSequenceCall(_, DotMap(_), diagnostic) => Patch.lint(diagnostic)
+      case SequenceCall(_, DotMap(_), diagnostic)    => Patch.lint(diagnostic)
+      case DotSequenceCall(_, Map(_), diagnostic)    => Patch.lint(diagnostic)
+      case SequenceCall(_, Map(_), diagnostic)       => Patch.lint(diagnostic)
     }.asPatch
   }
+
 }
 
-object Sequence {
-  val SequenceSym = SymbolMatcher.exact("cats/Traverse#sequence().")
+object SequenceCall {
+  private val SequenceSym  = SymbolMatcher.exact("cats/Traverse#sequence().")
+  private val Sequence_Sym = SymbolMatcher.exact("cats/Foldable#sequence_().")
+  private val SequenceVoid = SymbolMatcher.exact("cats/Foldable#sequenceVoid().")
 
-  def unapply(term: Term)(implicit doc: SemanticDocument): Option[(Term.Select, Term)] =
+  def unapply(term: Term)(implicit doc: SemanticDocument): Option[(Term.Select, Term, Diagnostic)] =
     term match {
-      case Term.Apply.Initial(
-            select @ Term.Select(_, seq @ Term.Name("sequence")),
-            List(receiver)
-          ) if SequenceSym.matches(seq) =>
-        Some((select, receiver))
+      case Term.Apply.Initial(select @ Term.Select(_, method: Term.Name), List(receiver)) =>
+        val diagnostic = method.value match {
+          case "sequence" if SequenceSym.matches(method)      => Some(MapSequenceDiag(term))
+          case "sequence_" if Sequence_Sym.matches(method)    => Some(MapSequence_Diag(term))
+          case "sequenceVoid" if SequenceVoid.matches(method) => Some(MapSequenceVoidDiag(term))
+          case _                                              => None
+        }
+        diagnostic.map(d => (select, receiver, d))
       case _ => None
     }
 }
 
-object Sequence_ {
-  val SequenceSym = SymbolMatcher.exact("cats/Foldable#sequence_().")
+object DotSequenceCall {
+  private val SequenceSym = SymbolMatcher.exact("cats/Traverse.Ops#sequence().")
+  private val Sequence_Sym =
+    SymbolMatcher.exact("cats/syntax/NestedFoldableOps#sequence_().")
+  private val SequenceVoidSym =
+    SymbolMatcher.exact("cats/syntax/NestedFoldableOps#sequenceVoid().")
 
-  def unapply(term: Term)(implicit doc: SemanticDocument): Option[(Term.Select, Term)] =
+  def unapply(term: Term)(implicit doc: SemanticDocument): Option[(Term.Select, Term, Diagnostic)] =
     term match {
-      case Term.Apply.Initial(
-            select @ Term.Select(_, seq @ Term.Name("sequence_")),
-            List(receiver)
-          ) if SequenceSym.matches(seq) =>
-        Some((select, receiver))
+      case select @ Term.Select(receiver, method: Term.Name) =>
+        val diagnostic = method.value match {
+          case "sequence" if SequenceSym.matches(method)         => Some(MapSequenceDiag(term))
+          case "sequence_" if Sequence_Sym.matches(method)       => Some(MapSequence_Diag(term))
+          case "sequenceVoid" if SequenceVoidSym.matches(method) => Some(MapSequenceVoidDiag(term))
+          case _                                                 => None
+        }
+        diagnostic.map(d => (select, receiver, d))
       case _ => None
     }
 }
@@ -94,34 +93,6 @@ object Map {
   }
 }
 
-object DotSequence {
-  val SequenceSym = SymbolMatcher.exact("cats/Traverse.Ops#sequence().")
-
-  def unapply(term: Term)(implicit doc: SemanticDocument): Option[(Term.Select, Term)] =
-    term match {
-      case select @ Term.Select(
-            receiver,
-            seq @ Term.Name("sequence")
-          ) if SequenceSym.matches(seq) =>
-        Some((select, receiver))
-      case _ => None
-    }
-}
-
-object DotSequence_ {
-  val SequenceSym = SymbolMatcher.exact("cats/syntax/NestedFoldableOps#sequence_().")
-
-  def unapply(term: Term)(implicit doc: SemanticDocument): Option[(Term.Select, Term)] =
-    term match {
-      case select @ Term.Select(
-            receiver,
-            seq @ Term.Name("sequence_")
-          ) if SequenceSym.matches(seq) =>
-        Some((select, receiver))
-      case _ => None
-    }
-}
-
 object DotMap {
   def unapply(term: Term): Option[Term.Select] = term match {
     case Term.Apply.After_4_6_0(select @ Term.Select(_, Term.Name("map")), _) =>
@@ -130,14 +101,20 @@ object DotMap {
   }
 }
 
-final case class MapSequenceDiagnostic(t: Tree) extends Diagnostic {
+final case class MapSequenceDiag(t: Tree) extends Diagnostic {
   override def message: String    = ".map(f).sequence can be replaced by .traverse(f)"
   override def position: Position = t.pos
   override def categoryID: String = "mapSequence"
 }
 
-final case class MapSequence_Diagnostic(t: Tree) extends Diagnostic {
-  override def message: String    = ".map(f).sequence_ can be replaced by .traverse_(f)"
+final case class MapSequence_Diag(t: Tree) extends Diagnostic {
+  override def message: String    = ".map(f).sequence_ can be replaced by .traverseVoid(f)"
   override def position: Position = t.pos
   override def categoryID: String = "mapSequence_"
+}
+
+final case class MapSequenceVoidDiag(t: Tree) extends Diagnostic {
+  override def message: String    = ".map(f).sequenceVoid can be replaced by .traverseVoid(f)"
+  override def position: Position = t.pos
+  override def categoryID: String = "mapSequenceVoid"
 }

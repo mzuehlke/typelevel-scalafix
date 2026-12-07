@@ -97,7 +97,9 @@ val sequence = List(Option(1)).sequenceVoid
 
 ### TypelevelMapSequence
 
-This rule detects call sequences like `.map(f).sequence` and `.map(f).sequence_`, since they can be replaced by `.traverse(f)` and `.traverse_(f)` respectively.
+This rule detects call sequences like `.map(f).sequence`, `.map(f).sequence_`, and
+`.map(f).sequenceVoid`. They can be replaced by `.traverse(f)` or `.traverseVoid(f)`:
+use `traverse` when retaining the results, and `traverseVoid` when discarding them.
 
 **Examples**
 
